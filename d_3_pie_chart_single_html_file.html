@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>D3 Perspective Pie (Summer Coastline)</title>
+  <style>
+    :root { --card-bg: #ffffff; --card-border: #e5e7eb; --text: #111827; --muted: #6b7280; }
+    body { font-family: system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, "Apple Color Emoji", "Segoe UI Emoji"; background: #f8fafc; color: var(--text); margin: 0; padding: 24px; }
+    .card { max-width: 720px; margin: 0 auto; background: var(--card-bg); border: 1px solid var(--card-border); border-radius: 16px; box-shadow: 0 10px 25px rgba(0,0,0,.05); }
+    .card-header { padding: 20px 24px; border-bottom: 1px solid var(--card-border);}
+    .title { font-size: 20px; margin: 0 0 4px;}
+    .subtitle { margin: 0; color: var(--muted); font-size: 14px; }
+    .content { padding: 24px; display: grid; gap: 16px; }
+    .chart-wrap { width: 100%; aspect-ratio: 4 / 3; }
+    .legend { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px 12px; }
+    .legend-item { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--text); }
+    .swatch { width: 12px; height: 12px; border-radius: 3px; border: 1px solid rgba(0,0,0,.1); }
+    .footer { padding: 16px 24px; border-top: 1px solid var(--card-border); color: var(--muted); font-size: 12px; }
+    /* Tooltip */
+    .tooltip { position: absolute; pointer-events: none; padding: 8px 10px; background: #111827; color: white; border-radius: 8px; font-size: 12px; opacity: 0; transform: translate(-50%, -120%); white-space: nowrap; }
+  </style>
+</head>
+<body>
+  <div class="card" role="region" aria-label="Pie chart of example categories">
+    <div class="card-header">
+      <h1 class="title">Sales by Category</h1>
+      <p class="subtitle">Simple D3 pie chart with labels and a legend</p>
+    </div>
+    <div class="content">
+      <div class="chart-wrap" id="chart"></div>
+      <div class="legend" id="legend" aria-hidden="false"></div>
+    </div>
+    <div class="footer">Data is hard-coded for demo. Replace it with your own array of { label, value }.</div>
+  </div>
+
+  <div class="tooltip" id="tooltip" role="status" aria-live="polite"></div>
+
+  <!-- D3 v7 -->
+  <script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
+  <script>
+    // 1) Your data
+    const data = [
+      // order matters: we'll sweep clockwise to paint the scene
+      // values are relative slice sizes; tweak to taste
+      { label: "Sky", value: 38, color: "#2c86b7" },
+      { label: "Tree", value: 12, color: "#2b7f3b" },
+      { label: "Tree (Shadow)", value: 3, color: "#1c4630" },
+      { label: "Grass", value: 4, color: "#71b33a" },
+      { label: "Sidewalk", value: 5, color: "#8e8a80" },
+      { label: "Roadway", value: 16, color: "#b7ad9c" },
+      { label: "White Lines", value: 2, color: "#efeae1" },
+      { label: "Roadway", value: 9, color: "#b7ad9c" },
+      { label: "Sidewalk", value: 4, color: "#8e8a80" },
+      { label: "Beach", value: 3, color: "#c49b75" },
+      { label: "See", value: 12, color: "#28a69a" }
+    ];
+
+    // 2) Sizing
+    const container = document.getElementById("chart");
+    const size = container.getBoundingClientRect();
+    const width = size.width;
+    const height = size.height;
+    const radius = Math.min(width, height) / 2 - 8; // padding from edges
+
+    // 3) SVG setup (responsive via viewBox)
+    const svg = d3.select(container)
+      .append("svg")
+      .attr("viewBox", `${-width/2} ${-height/2} ${width} ${height}`)
+      .attr("role", "img")
+      .attr("aria-label", "Pie chart");
+
+    // 4) Color scale
+    const color = d3.scaleOrdinal()
+      .domain(data.map(d => d.label))
+      .range(data.map(d => d.color));
+
+    // 5) Pie layout and arc generator
+    const pie = d3.pie()
+      .sort(null)
+      .value(d => d.value)
+      // rotate the whole composition so the roadway points down-right similar to your reference
+      .startAngle(-Math.PI * 0.45)
+      .endAngle(Math.PI * 1.55);
+
+    const arc = d3.arc()
+      .innerRadius(0)
+      .outerRadius(radius);
+
+    const arcLabel = d3.arc()
+      .innerRadius(radius * 0.65)
+      .outerRadius(radius * 0.65);
+
+    // 6) Draw slices
+    const slices = svg.append("g")
+      .selectAll("path")
+      .data(pie(data))
+      .join("path")
+      .attr("d", arc)
+      .attr("fill", d => d.data.color)
+      .attr("aria-label", d => `${d.data.label}: ${d.data.value}`)
+      .style("cursor", "pointer");
+
+    // 7) Tooltip
+    const tooltip = document.getElementById("tooltip");
+
+    slices
+      .on("mouseenter", (event, d) => {
+        tooltip.style.opacity = 1;
+        tooltip.textContent = `${d.data.label}: ${d.data.value}`;
+      })
+      .on("mousemove", (event) => {
+        const { pageX, pageY } = event;
+        tooltip.style.left = pageX + "px";
+        tooltip.style.top = pageY + "px";
+      })
+      .on("mouseleave", () => {
+        tooltip.style.opacity = 0;
+      });
+
+    // 8) Labels placed slightly inward so they read nicely
+    const total = d3.sum(data, d => d.value);
+    const format = d3.format(".0%");
+
+    // svg.append("g")
+    //   .attr("font-family", "inherit")
+    //   .attr("font-size", 13)
+    //   .attr("text-anchor", "middle")
+    //   .selectAll("text")
+    //   .data(pie(data))
+    //   .join("text")
+    //   .attr("transform", d => `translate(${arcLabel.centroid(d)})`)
+    //   .attr("dy", "0.35em")
+    //   .text(d => `${d.data.label}`)
+    //   .attr("fill", "#111827");
+
+        svg.append("g")
+      .attr("font-family", "inherit")
+      .attr("font-size", 12)
+      .attr("text-anchor", "middle")
+      .selectAll("text")
+      .data(pie(data))
+      .join("text")
+      .attr("transform", d => `translate(${arcLabel.centroid(d)})`)
+      .attr("dy", "0.35em")
+      .text(d => `${d.data.label}`)
+      .attr("fill", "#111827");
+
+    // 9) Legend
+    const legend = d3.select("#legend");
+
+    const items = legend.selectAll("div.legend-item")
+      .data(data)
+      .join("div")
+      .attr("class", "legend-item");
+
+    items.append("span")
+      .attr("class", "swatch")
+      .style("background", d => color(d.label));
+
+    items.append("span")
+      .text(d => `${d.label} (${d.value})`);
+
+    // 10) Redraw on resize (keeps it simple by reloading)
+    let resizeTimer;
+    window.addEventListener("resize", () => {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(() => location.reload(), 150);
+    });
+  </script>
+</body>
+</html>
